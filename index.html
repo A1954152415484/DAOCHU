@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+    <title>山屿空间 | 导出</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js"></script>
+    <style>
+        body { font-family: 'Noto Sans SC', sans-serif; background: linear-gradient(135deg, #f5f7fa, #e4e9f2); }
+        .bg-t { position: fixed; font-weight: 900; color: rgba(0,0,0,0.03); z-index: -1; font-style: italic; font-size: clamp(60px, 15vw, 250px); }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4 overflow-hidden">
+    <div class="bg-t top-5 left-5">山屿</div><div class="bg-t bottom-5 right-5">空间</div>
+    <div class="bg-white rounded-[40px] shadow-2xl border border-white/80 w-full max-w-[500px] p-8 md:p-16 relative text-center">
+        <div class="h-1 w-12 bg-blue-600 mx-auto rounded-full absolute top-0 left-1/2 -translate-x-1/2"></div>
+        <header class="mb-10">
+            <p class="text-[10px] font-black text-blue-600 tracking-[0.4em] uppercase mb-4">Management</p>
+            <h1 class="text-3xl font-black text-slate-800 italic">山屿空间 <span class="text-blue-600">.</span> 导出</h1>
+        </header>
+        <div class="space-y-6">
+            <input id="i" type="password" placeholder="输入密钥解锁" class="w-full px-6 py-4 rounded-2xl bg-slate-50 border-2 border-slate-100 outline-none text-center font-bold tracking-widest focus:border-blue-600 transition-all">
+            <button onclick="E()" id="b" class="w-full py-4 rounded-2xl bg-gradient-to-br from-blue-600 to-blue-800 text-white font-black text-sm tracking-widest shadow-lg active:scale-95 transition-all">生成报表文件</button>
+            <p id="s" class="text-[10px] font-bold text-slate-400 uppercase min-h-[1.2rem]"></p>
+        </div>
+    </div>
+<script>
+    const _C = "U2FsdGVkX18A4W9U02O7K9wPOinJBysSt1b1qK87oocyqOF+9J3KUAetclNLPjG3DFlgFkFllmxhHFJpASxkw81VN0HOVaZqe1srOiCIoIaEnQjuxQPl2OU82vYmsdv7f+auAlSZB/yU46hTLxFwZHOks/wtMrf9spizjs7Pkl0=";
+    const $ = (id) => document.getElementById(id);
+    
+    async function E() {
+        const p = $('i').value.trim(); if(!p) return;
+        try {
+            $('b').innerText = "同步中...";
+            const d = JSON.parse(CryptoJS.AES.decrypt(_C, p).toString(CryptoJS.enc.Utf8));
+            const { data: r, error } = await supabase.createClient(d.u, d.k).from('pano_storage').select('data_content').eq('id',1).single();
+            if (error) throw error;
+            exportX(r.data_content);
+            $('s').innerText = "导出完成";
+        } catch (e) { $('s').innerText = "密钥错误"; $('b').innerText = "重试"; }
+    }
+
+    function exportX(data) {
+        const wb = XLSX.utils.book_new(), keys = Object.keys(data).sort();
+        const safe = (n) => n.replace(/[\\*?:/\[\]]/g, '_').substring(0, 31);
+        
+        const idxD = [["山屿空间资产总览"], ["导出时间："+new Date().toLocaleString()], [], ["序号", "项目名称"]];
+        keys.forEach((k, i) => idxD.push([i+1, k]));
+        const wsI = XLSX.utils.aoa_to_sheet(idxD);
+        wsI['!cols'] = [{wch:10}, {wch:50}];
+        XLSX.utils.book_append_sheet(wb, wsI, "导航首页");
+
+        keys.forEach((k, i) => {
+            const sn = safe(k), items = data[k].items || [];
+            const ws = XLSX.utils.json_to_sheet(items.map(v => ({
+                "项目": k, "类型": {'pano':'全景','plan':'图纸','file':'文件'}[v.type]||v.type, "标题": v.title, "链接": v.url
+            })));
+            ws['!cols'] = [{wch:20},{wch:10},{wch:30},{wch:60}];
+            ws['!rows'] = Array(items.length+1).fill({hpt:40});
+            XLSX.utils.book_append_sheet(wb, ws, sn);
+            const ref = XLSX.utils.encode_cell({r: i+4, c:1});
+            wsI[ref] = { v: k, t: 's', l: { Target: `#'${sn}'!A1` } };
+        });
+        XLSX.writeFile(wb, `山屿空间资产清单_${new Date().toLocaleDateString()}.xlsx`);
+    }
+</script>
+</body>
+</html>
